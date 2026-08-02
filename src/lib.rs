@@ -63,7 +63,7 @@
 //! }
 //! ```
 
-use quote::quote;
+use quote::{quote, ToTokens};
 use syn::spanned::Spanned;
 
 macro_rules! try_or_return {
@@ -89,8 +89,11 @@ impl<'a> MacroState<'a> {
         let val = variant
             .attrs
             .iter()
-            .find(|a| a.path.get_ident().map(|i| i == "val").unwrap_or(false))
-            .map(|a| a.tokens.to_string())?;
+            .find(|a| a.path().get_ident().map(|i| i == "val").unwrap_or(false))
+            .map(|a| a.meta.require_name_value().ok())??
+            .value
+            .to_token_stream()
+            .to_string();
         let trimmed = val[1..].trim();
         syn::parse_str(trimmed).ok()
     }
@@ -302,9 +305,9 @@ fn get_attr_ident(
 ) -> Result<syn::Ident, proc_macro2::TokenStream> {
     let stream = attrs
         .iter()
-        .filter(|a| a.path.get_ident().map(|i| i == outer).unwrap_or(false))
-        .map(|a| &a.tokens)
-        .find(|s| s.to_string().contains(inner))
+        .filter(|a| a.path().get_ident().map(|i| i == outer).unwrap_or(false))
+        .filter_map(|a| a.meta.require_list().ok())
+        .find(|s| s.tokens.to_string().contains(inner))
         .ok_or_else(|| {
             let span = proc_macro2::Span::call_site();
             let msg = format!(
@@ -313,7 +316,7 @@ fn get_attr_ident(
             );
             error(span, &msg)
         })?;
-    let s = stream.to_string();
+    let s = stream.tokens.to_string();
     let s = s
         .split('=')
         .nth(1)
@@ -329,9 +332,9 @@ fn get_attr_path(
 ) -> Result<syn::Path, proc_macro2::TokenStream> {
     let stream = attrs
         .iter()
-        .filter(|a| a.path.get_ident().map(|i| i == outer).unwrap_or(false))
-        .map(|a| &a.tokens)
-        .find(|s| s.to_string().contains(inner))
+        .filter(|a| a.path().get_ident().map(|i| i == outer).unwrap_or(false))
+        .filter_map(|a| a.meta.require_list().ok())
+        .find(|s| s.tokens.to_string().contains(inner))
         .ok_or_else(|| {
             let span = proc_macro2::Span::call_site();
             let msg = format!(
@@ -340,7 +343,7 @@ fn get_attr_path(
             );
             error(span, &msg)
         })?;
-    let s = stream.to_string();
+    let s = stream.tokens.to_string();
     let s = s
         .split('=')
         .nth(1)
